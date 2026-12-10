@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      publish_once:
+        description: Publish the validated pair once
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -11,7 +16,10 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && vars.RSS_PUBLISH_ENABLED == 'true'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'schedule' && vars.RSS_PUBLISH_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_once))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -30,13 +38,13 @@ jobs:
         env:
           OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
           ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
-          GITHUB_GIST_TOKEN: ${{ secrets.GITHUB_GIST_TOKEN }}
+          RSS_GIST_TOKEN: ${{ secrets.RSS_GIST_TOKEN }}
         run: |
           python - <<'PY'
           import os, re
           a = os.environ.get("OVERSEAS_GIST_ID", "").strip().lower()
           b = os.environ.get("ITHOME_GIST_ID", "").strip().lower()
-          if not all(re.fullmatch(r"[0-9a-f]{32}", name) for name in (a, b)) or a == b or not os.environ.get("GITHUB_GIST_TOKEN", "").strip():
+          if not all(re.fullmatch(r"[0-9a-f]{32}", name) for name in (a, b)) or a == b or not os.environ.get("RSS_GIST_TOKEN", "").strip():
               raise SystemExit("Two distinct Gist destinations and a write credential are required.")
           PY
           python scripts/push_gist.py --feed overseas --file "${RUNNER_TEMP}/rss-build/overseas.xml"

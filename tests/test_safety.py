@@ -33,7 +33,7 @@ class PublishTests(unittest.TestCase):
         self.assertNotIn(DUMMY_TOKEN, log.getvalue())
         return result
 
-    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "GITHUB_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
+    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "RSS_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
     @patch.object(push_gist.requests, "patch")
     def test_dry_run_never_contacts_github(self, send):
         self.assertEqual(self.run_cli("--dry-run"), 0)
@@ -45,7 +45,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.run_cli(), 2)
         send.assert_not_called()
 
-    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "GITHUB_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
+    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "RSS_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
     @patch.object(push_gist.requests, "patch")
     def test_response_does_not_reach_log(self, send):
         for status, expected in [(200, 0), (403, 3), (302, 3)]:
@@ -53,7 +53,7 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(self.run_cli(), expected)
             self.assertFalse(send.call_args.kwargs["allow_redirects"])
 
-    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "GITHUB_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
+    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "RSS_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
     @patch.object(push_gist.time, "sleep")
     @patch.object(push_gist.requests, "patch", side_effect=requests.Timeout(DUMMY_ID + DUMMY_TOKEN))
     def test_transport_error_does_not_reach_log(self, send, sleep):

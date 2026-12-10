@@ -19,4 +19,4 @@ python scripts/push_gist.py --feed ithome --file out/ithome.xml --dry-run
 
 Actions 的 **RSS preview** 是手动试跑。它不使用 secrets，不写入 Gist，也不上传 RSS 文件。试跑禁用翻译来隔离数据源问题；本地生成时可去掉 `--skip-translate`。
 
-部署时分别配置 `OVERSEAS_GIST_ID`、`ITHOME_GIST_ID` 和具有 Gist 写权限的 `GITHUB_GIST_TOKEN`。在 GitHub Actions 中应将它们保存在 Secrets 内，不写入仓库、命令行或日志。没有配置 ID 时发布脚本会拒绝写入。定时工作流每半小时触发一次；仅在仓库变量 `RSS_PUBLISH_ENABLED` 为 `true` 且两份 feed 都通过校验时写入。配置与试跑完成前，变量应保持未设置。Gist 发布步骤不打印响应正文、目标或凭据。
+部署时分别配置 `OVERSEAS_GIST_ID`、`ITHOME_GIST_ID` 和具有 Gist 写权限的 `RSS_GIST_TOKEN`。在 GitHub Actions 中应将它们保存在 Secrets 内，不写入仓库、命令行或日志。没有配置 ID 时发布脚本会拒绝写入。定时工作流每半小时触发一次；仅在仓库变量 `RSS_PUBLISH_ENABLED` 为 `true` 且两份 feed 都通过校验时写入。配置和首次实际推送验证完成前，该变量应保持未设置。维护时可显式选择 `publish_once` 手动发布一次。Gist 发布步骤不打印响应正文、目标或凭据。

@@ -33,7 +33,7 @@ def main(argv=None):
         print(f"Validated {len(items)} items; no request sent.")
         return 0
     gist_id = os.environ.get(ID_ENV[args.feed], "").strip()
-    token = os.environ.get("GITHUB_GIST_TOKEN", "").strip()
+    token = os.environ.get("RSS_GIST_TOKEN", "").strip()
     if not re.fullmatch(r"[0-9a-fA-F]{32}", gist_id) or not token:
         print("Gist ID or write token missing or invalid; not publishing.", file=sys.stderr)
         return 2
