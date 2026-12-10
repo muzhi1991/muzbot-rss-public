@@ -1,0 +1,134 @@
+"""Translate English text to Simplified Chinese with caching and fallbacks."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+CACHE_PATH = Path(__file__).resolve().parent / "data" / "translate_cache.json"
+
+# CJK unified ideographs + common punctuation ranges
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _load_cache() -> dict:
+    if CACHE_PATH.exists():
+        try:
+            return json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_cache(cache: dict) -> None:
+    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def mostly_chinese(text: str) -> bool:
+    if not text or not text.strip():
+        return True
+    cjk = len(_CJK_RE.findall(text))
+    letters = sum(1 for c in text if c.isalpha())
+    if letters == 0:
+        return True
+    return cjk / max(letters, 1) > 0.3
+
+
+def _key(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def _mymemory(text: str, timeout: float = 20.0) -> str | None:
+    # MyMemory free API; max ~500 chars per request
+    chunk = text[:450]
+    url = (
+        "https://api.mymemory.translated.net/get?q="
+        + urllib.parse.quote(chunk)
+        + "&langpair=en|zh-CN"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "muzBot-feed/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    status = data.get("responseStatus")
+    out = (data.get("responseData") or {}).get("translatedText")
+    if status == 200 and out:
+        # MyMemory sometimes returns the original on failure
+        if out.strip().lower() == chunk.strip().lower() and not mostly_chinese(out):
+            return None
+        return out
+    return None
+
+
+def _google_gtx(text: str, timeout: float = 15.0) -> str | None:
+    chunk = text[:450]
+    url = (
+        "https://translate.googleapis.com/translate_a/single"
+        f"?client=gtx&sl=en&tl=zh-CN&dt=t&q={urllib.parse.quote(chunk)}"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    parts = [p[0] for p in (data[0] or []) if p and p[0]]
+    if parts:
+        return "".join(parts)
+    return None
+
+
+class Translator:
+    def __init__(self, min_interval: float = 0.35):
+        self.cache = _load_cache()
+        self.min_interval = min_interval
+        self._last = 0.0
+        self.ok = 0
+        self.fail = 0
+        self.skipped = 0
+
+    def _throttle(self) -> None:
+        now = time.time()
+        wait = self.min_interval - (now - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.time()
+
+    def translate(self, text: str | None) -> str:
+        if not text:
+            return ""
+        text = text.strip()
+        if not text:
+            return ""
+        if mostly_chinese(text):
+            self.skipped += 1
+            return text
+
+        k = _key(text)
+        if k in self.cache:
+            return self.cache[k]
+
+        result = None
+        for fn in (_mymemory, _google_gtx):
+            try:
+                self._throttle()
+                result = fn(text)
+                if result:
+                    break
+            except Exception:
+                continue
+
+        if result:
+            self.cache[k] = result
+            self.ok += 1
+            if self.ok % 5 == 0:
+                _save_cache(self.cache)
+            return result
+
+        self.fail += 1
+        # Keep English but do not cache, so a later run can retry when APIs recover
+        return text
+
+    def flush(self) -> None:
+        _save_cache(self.cache)

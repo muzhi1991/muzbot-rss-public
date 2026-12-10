@@ -1,0 +1,21 @@
+# IT之家 standalone RSS: 最新资讯 + RSSHub 24h 热榜
+channel:
+  title: IT之家汇总订阅
+  link: https://www.ithome.com/
+  description: IT之家最新资讯 + 24小时阅读榜（本机 RSSHub）；按 heat_score 排序；国内源不做政治过滤；由 muzBot 生成
+  language: zh-cn
+
+limits:
+  max_items: 40
+  news_per_feed: 30
+
+news_feeds:
+  - name: IT之家·24h热榜
+    url: http://127.0.0.1:1200/ithome/ranking/24h
+    weight: 1.3
+  - name: IT之家
+    url: https://www.ithome.com/rss/
+    weight: 1.0
+
+politics_drop_keywords: []
+china_keep_keywords: []

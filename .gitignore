@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.log
+*.xml
+overseas-feed/data/
+overseas-feed/out/
+ithome-feed/out/
+out/

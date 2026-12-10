@@ -1,0 +1,48 @@
+name: Publish RSS
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-rss
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && vars.RSS_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Python dependencies
+        run: python -m pip install -r overseas-feed/requirements.txt
+      - name: Start RSSHub
+        run: |
+          docker compose -f docker-compose.rsshub.yml up -d
+          curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
+      - name: Build and validate both feeds
+        run: bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build"
+      - name: Publish both validated feeds
+        env:
+          OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
+          ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
+          GITHUB_GIST_TOKEN: ${{ secrets.GITHUB_GIST_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, re
+          a = os.environ.get("OVERSEAS_GIST_ID", "").strip().lower()
+          b = os.environ.get("ITHOME_GIST_ID", "").strip().lower()
+          if not all(re.fullmatch(r"[0-9a-f]{32}", name) for name in (a, b)) or a == b or not os.environ.get("GITHUB_GIST_TOKEN", "").strip():
+              raise SystemExit("Two distinct Gist destinations and a write credential are required.")
+          PY
+          python scripts/push_gist.py --feed overseas --file "${RUNNER_TEMP}/rss-build/overseas.xml"
+          python scripts/push_gist.py --feed ithome --file "${RUNNER_TEMP}/rss-build/ithome.xml"
+      - name: Clean up
+        if: always()
+        run: |
+          rm -rf -- "${RUNNER_TEMP}/rss-build"
+          docker compose -f docker-compose.rsshub.yml down

@@ -1,0 +1,102 @@
+# Overseas multi-source RSS feed config
+channel:
+  title: 境外数据源汇总订阅
+  link: https://example.invalid/overseas
+  description: 境外多源汇总：X 中英科技/财经账号 + Hacker News/Lobsters/Product Hunt 社区源 + TechCrunch/Verge/Wired/Ars/Bloomberg Tech/MIT TR/IEEE Spectrum/9to5Mac 等新闻 RSS；Reddit 科技子版尽力采集；按 heat_score 综合排序；英文统一译中文；过滤政治（除非涉华）；由 muzBot 生成
+  language: zh-cn
+
+limits:
+  max_items: 30
+  reddit_per_sub: 10
+  news_per_feed: 8
+  x_posts_per_user: 5
+
+x_accounts:
+  - elonmusk
+  - balajis
+  - paulg
+  - levelsio
+  - gdb
+  - dotey
+  - vista8
+  - pmarca
+
+news_feeds:
+  - name: TechCrunch
+    url: https://techcrunch.com/feed/
+    weight: 1.0
+  - name: The Verge
+    url: https://www.theverge.com/rss/index.xml
+    weight: 1.0
+  - name: Wired
+    url: https://www.wired.com/feed/rss
+    weight: 0.95
+  - name: Ars Technica
+    url: https://feeds.arstechnica.com/arstechnica/index
+    weight: 0.95
+  - name: Bloomberg Tech
+    # Official feeds.bloomberg.com often 403; use Google News RSS, keep official as documented primary
+    url: https://news.google.com/rss/search?q=when:2d+bloomberg+technology&hl=en-US&gl=US&ceid=US:en
+    weight: 1.05
+    fallback_url: https://feeds.bloomberg.com/technology/news.rss
+  - name: MIT Technology Review
+    url: https://www.technologyreview.com/feed/
+    weight: 1.0
+  - name: Hacker News
+    url: https://hnrss.org/frontpage
+    weight: 1.05
+  - name: Lobsters
+    url: https://lobste.rs/rss
+    weight: 1.0
+  - name: Product Hunt
+    url: https://www.producthunt.com/feed
+    weight: 0.95
+  - name: IEEE Spectrum
+    url: https://spectrum.ieee.org/feeds/feed.rss
+    weight: 0.95
+  - name: 9to5Mac
+    url: https://9to5mac.com/feed/
+    weight: 0.9
+reddit_subs:
+  - programming
+  - technology
+  - MachineLearning
+
+politics_drop_keywords:
+  - election
+  - elections
+  - democrat
+  - republican
+  - congress
+  - senate
+  - parliament
+  - ukraine war
+  - gaza
+  - israel-hamas
+  - middle east war
+  - partisan
+  - trump
+  - biden
+  - kamala
+  - nato
+  - 选举
+  - 共和党
+  - 民主党
+
+china_keep_keywords:
+  - china
+  - chinese
+  - beijing
+  - shanghai
+  - xi jinping
+  - taiwan
+  - cross-strait
+  - 中国
+  - 中美
+  - 北京
+  - 台湾
+  - 习近平
+  - hong kong
+  - 香港
+  - tibet
+  - xinjiang
