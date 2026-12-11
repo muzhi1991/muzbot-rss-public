@@ -22,4 +22,4 @@ jobs:
           RSS_TRANSLATE_BASE_URL: ${{ secrets.RSS_TRANSLATE_BASE_URL }}
           RSS_TRANSLATE_API_KEY: ${{ secrets.RSS_TRANSLATE_API_KEY }}
           RSS_TRANSLATE_MODEL: ${{ secrets.RSS_TRANSLATE_MODEL }}
-        run: python scripts/compare_translation.py
+        run: python scripts/compare_translation.py --native

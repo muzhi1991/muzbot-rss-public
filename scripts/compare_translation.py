@@ -29,7 +29,7 @@ class BlockRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def translate_online(key):
+def translate_online(key, *, native_api=False):
     base_url = os.environ.get("RSS_TRANSLATE_BASE_URL", "").strip().rstrip("/")
     model = os.environ.get("RSS_TRANSLATE_MODEL", "").strip()
     try:
@@ -51,22 +51,44 @@ def translate_online(key):
         "max_completion_tokens": 1600,
         "reasoning_effort": "minimal",
     }
-    req = Request(endpoint, data=json.dumps(payload).encode(),
-                  headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
+    if native_api:
+        endpoint = f"https://{base.netloc}/v1beta/models/{model}:generateContent"
+        headers = {"Content-Type": "application/json", "x-goog-api-key": key}
+        payload = {
+            "systemInstruction": {"parts": [{"text": payload["messages"][0]["content"]}]},
+            "contents": [{"role": "user", "parts": [{"text": json.dumps(SAMPLES)}]}],
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 1600},
+        }
+    req = Request(endpoint, data=json.dumps(payload).encode(), headers=headers)
     try:
         with build_opener(BlockRedirect).open(req, timeout=25) as response:
             result = json.loads(response.read(128 * 1024))
-        vals = json.loads(result["choices"][0]["message"]["content"])
+        if native_api:
+            parts = result["candidates"][0]["content"]["parts"]
+            response_text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        else:
+            response_text = result["choices"][0]["message"]["content"]
+        vals = json.loads(response_text)
         if not isinstance(vals, dict) or not vals.keys() <= SAMPLES.keys():
             raise ValueError
     except HTTPError as exc:
-        raise SystemExit(f"Gemini request failed with HTTP {exc.code}; no response body printed.") from None
+        status = ""
+        try:
+            detail = json.loads(exc.read(8192))["error"]["status"]
+            if detail in {"UNAVAILABLE", "RESOURCE_EXHAUSTED", "INVALID_ARGUMENT", "PERMISSION_DENIED",
+                          "NOT_FOUND", "UNAUTHENTICATED", "INTERNAL"}:
+                status = " " + detail
+        except (KeyError, ValueError, TypeError, OSError):
+            pass
+        raise SystemExit(f"Gemini request failed with HTTP {exc.code}{status}; no response body printed.") from None
     except (URLError, ValueError, KeyError, TypeError, IndexError, TimeoutError):
         raise SystemExit("Gemini was unavailable or returned an invalid result.") from None
     return vals
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--offline-only", action="store_true")
+ap.add_argument("--native", action="store_true")
 options = ap.parse_args()
 tr = Translator(require_offline=True)
 print("Offline baseline; initial examples represent public RSS or synthetic edge cases.")
@@ -77,7 +99,7 @@ if options.offline_only:
 key = os.environ.get("RSS_TRANSLATE_API_KEY")
 if not key:
     raise SystemExit("A free project key is needed; no request sent.")
-online = translate_online(key)
+online = translate_online(key, native_api=options.native)
 translated = 0
 for i, text in SAMPLES.items():
     out = online.get(i, "")
