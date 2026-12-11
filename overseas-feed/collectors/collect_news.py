@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -45,8 +46,23 @@ def _author(entry: dict) -> str:
 
 
 def _fetch_entries(session: requests.Session, url: str) -> list:
-    resp = session.get(url, timeout=25)
-    resp.raise_for_status()
+    # RSSHub fetches multiple upstream pages for this route. Retry transient
+    # failures on the known loopback route, not arbitrary public sources.
+    ranking = url == "http://127.0.0.1:1200/ithome/ranking/24h"
+    delays = (0, 2, 5) if ranking else (0,)
+    for delay in delays:
+        if delay:
+            time.sleep(delay)
+        try:
+            resp = session.get(url, timeout=(4, 12) if ranking else 25)
+            resp.raise_for_status()
+            break
+        except requests.HTTPError as exc:
+            if delay == delays[-1] or exc.response.status_code not in {502, 503, 504}:
+                raise
+        except (requests.Timeout, requests.ConnectionError):
+            if delay == delays[-1]:
+                raise
     # Bloomberg sometimes 200-redirects to HTML
     ctype = (resp.headers.get("content-type") or "").lower()
     if "html" in ctype and "xml" not in ctype and "rss" not in ctype and "atom" not in ctype:

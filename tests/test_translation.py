@@ -7,6 +7,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "overseas-feed"))
 import translate_util as tr
 from generate_feed import has_coverage
+from translate_offline import _protect_terms, _restore_terms
 
 
 class TranslationTests(unittest.TestCase):
@@ -46,6 +47,13 @@ class TranslationTests(unittest.TestCase):
     def test_aggregate_translation_requires_model(self):
         with self.assertRaises(SystemExit):
             tr.Translator(require_offline=True)
+
+    def test_names_and_amounts_are_preserved(self):
+        text = "Unreal Engine announces a $12B deal with OpenAI"
+        protected, terms = _protect_terms(text)
+        self.assertNotIn("Unreal Engine", protected)
+        self.assertEqual(_restore_terms(protected, terms), text)
+        self.assertIsNone(_restore_terms("引擎发布", terms))
 
     def test_translation_validation_and_boundaries(self):
         self.assertTrue(tr.valid_translation("Python 3.14 released", "Python 3.14 已发布"))
