@@ -38,7 +38,7 @@ def translate_online(key, *, native_api=False):
         raise SystemExit("Invalid translation API configuration.") from None
     if ((base.scheme, base.netloc, base.path, base.query, base.fragment)
         != ("https", "generativelanguage.googleapis.com", "/v1beta/openai", "", "")
-        or model != "gemini-3.1-flash-lite"):
+        or model not in {"gemini-3.1-flash-lite", "gemini-3.5-flash-lite"}):
         raise SystemExit("Expected the official Gemini HTTPS endpoint and the approved text model.")
     endpoint = base_url + "/chat/completions"
     payload = {
