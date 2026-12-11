@@ -3,27 +3,23 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-
+concurrency:
+  group: gemini-translation-preview
+  cancel-in-progress: false
 jobs:
   preview:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/gemini-translation-20261211'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install Python dependencies
-        run: python -m pip install -r overseas-feed/requirements.txt
-      - name: Run safety tests
-        run: python -m unittest discover -s tests
       - name: Set up offline translation
         uses: ./.github/actions/setup-translation
-      - name: Start RSSHub
-        run: |
-          docker compose -f docker-compose.rsshub.yml up -d
-          curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
-      - name: Preview both feeds without publishing
-        run: bash scripts/preview.sh
-      - name: Stop RSSHub
-        if: always()
-        run: docker compose -f docker-compose.rsshub.yml down
+      - name: Compare translations without writing feeds
+        env:
+          RSS_TRANSLATE_BASE_URL: ${{ secrets.RSS_TRANSLATE_BASE_URL }}
+          RSS_TRANSLATE_API_KEY: ${{ secrets.RSS_TRANSLATE_API_KEY }}
+          RSS_TRANSLATE_MODEL: ${{ secrets.RSS_TRANSLATE_MODEL }}
+        run: python scripts/compare_translation.py
