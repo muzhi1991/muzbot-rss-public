@@ -17,7 +17,13 @@ import requests
 TECHMEME = "https://www.techmeme.com/feed.xml"
 VQV = "https://vqv.me/feed.json"
 CHINESE_X = "https://ai-news.wangruofeng007.com/x-news/rss.xml"
+CHINESE_X_BACKUP = "https://www.bestblogs.dev/feeds/rss?type=twitter&language=zh&category=ai&timeFilter=3d"
 CHINESE_X_HANDLES = {"dotey", "shao__meng", "hylarucoder", "vista8", "oran_ge", "op7418"}
+CHINESE_X_BACKUP_AUTHORS = {
+    "宝玉": "dotey", "宝玉宝玉": "dotey", "meng shao": "shao__meng",
+    "海拉鲁编程客": "hylarucoder", "向阳乔木": "vista8", "orange ai": "oran_ge",
+    "歸藏": "op7418", "歸藏(guizang.ai)": "op7418",
+}
 CHINESE_X_MAX_AGE = timedelta(hours=72)
 CHINESE_X_PER_AUTHOR = 2
 MAX_BYTES = 2 * 1024 * 1024
@@ -186,9 +192,9 @@ def parse_chinese_x(body, now):
     result = []
     for rank, node in enumerate(_rss(body)[:100], start=1):
         post = _post_parts(_link(node.findtext("link")))
-        title = _line(node.findtext("title"), 110)
+        title = re.sub(r"^@[A-Za-z0-9_]{1,15}:\s*", "", _line(node.findtext("title"), 110))
         dt = _date(node.findtext("pubDate"), now, parsedate_to_datetime, CHINESE_X_MAX_AGE)
-        if not post or not title or not dt:
+        if not post or not re.search(r"[\u3400-\u9fff]{2}", title) or title.startswith("RT @") or not dt:
             continue
         handle, post_id = post.groups()
         if handle.lower() not in CHINESE_X_HANDLES:
@@ -196,6 +202,35 @@ def parse_chinese_x(body, now):
         result.append({"source": "x", "publisher": "中文 X 精选", "author": f"@{handle}",
                        "title": title, "description": "", "link": f"https://x.com/{handle}/status/{post_id}",
                        "pub_dt": dt, "aggregate_source": "chinese_x", "source_rank": rank})
+    return result
+
+
+def parse_chinese_x_backup(body, now):
+    """Use the provider's digest permalink, not an inferred direct X author URL."""
+    result = []
+    for rank, node in enumerate(_rss(body)[:100], start=1):
+        parts = _link(node.findtext("link"))
+        handle = CHINESE_X_BACKUP_AUTHORS.get(_line(node.findtext("author"), 80).casefold())
+        title = _line(node.findtext("title"), 110)
+        dt = _date(node.findtext("pubDate"), now, parsedate_to_datetime, CHINESE_X_MAX_AGE)
+        if not parts or parts.scheme != "https" or parts.hostname != "www.bestblogs.dev":
+            continue
+        status = re.fullmatch(r"/status/([0-9]{15,20})/?", parts.path)
+        if not status or node.findtext("guid") != "RAW_" + status.group(1):
+            continue
+        if not handle or not title or not dt:
+            continue
+        # The feed's raw ID is also consistent with the X snowflake timestamp.
+        ms = (int(status.group(1)) >> 22) + 1288834974657
+        if abs(dt.timestamp() * 1000 - ms) > 120_000:
+            continue
+        result.append({
+            "source": "x", "publisher": "中文 X 精选", "author": f"@{handle}",
+            "title": title, "description": "来源：BestBlogs 推文选摘。",
+            "link": f"https://www.bestblogs.dev/status/{status.group(1)}",
+            "pub_dt": dt, "aggregate_source": "chinese_x", "source_rank": rank,
+            "trusted_x_id": status.group(1),
+        })
     return result
 
 
@@ -211,11 +246,16 @@ def collect_aggregates(now, include_chinese=False):
         return items
 
     def fetch_chinese():
-        try:
-            return fetch_and_parse("中文 X 精选", CHINESE_X, "application/rss+xml, text/xml", parse_chinese_x)
-        except ValueError:
-            print("[aggregate] Chinese X optional feed unavailable or stale; proceeding")
-            return []
+        for name, url, parser in (
+            ("中文 X 精选 · 若风", CHINESE_X, parse_chinese_x),
+            ("中文 X 精选 · BestBlogs", CHINESE_X_BACKUP, parse_chinese_x_backup),
+        ):
+            try:
+                return fetch_and_parse(name, url, "application/rss+xml, application/xml, text/xml", parser)
+            except ValueError as e:
+                print(f"[aggregate] {e}")
+        print("[aggregate] Chinese X optional feeds unavailable or stale; proceeding")
+        return []
 
     with ThreadPoolExecutor(max_workers=3 if include_chinese else 2) as pool:
         feeds = [
@@ -237,14 +277,14 @@ def select_aggregate_items(items, maximum):
     ordered = sorted(items, key=lambda item: (
         item["heat_score"], item["pub_dt"], item["link"]), reverse=True)
 
-    def add(item):
+    def add(item, chinese_author_cap=CHINESE_X_PER_AUTHOR):
         src = item.get("aggregate_source")
-        key = identity(item["link"])
+        key = ("x", item["trusted_x_id"]) if item.get("trusted_x_id") else identity(item["link"])
         if key is None or key in keys or counts.get(src, 0) >= CAPS.get(src, maximum):
             return False
         if src == "chinese_x":
             author = item["author"].lower()
-            if chinese_authors.get(author, 0) >= CHINESE_X_PER_AUTHOR:
+            if chinese_authors.get(author, 0) >= chinese_author_cap:
                 return False
             chinese_authors[author] = chinese_authors.get(author, 0) + 1
         keys.add(key)
@@ -263,11 +303,12 @@ def select_aggregate_items(items, maximum):
 
     # This lane supplements, never gates the pair. Reserve up to six fresh, distinct posts
     # when present. An original X post ID exists in the output at most once across lanes.
-    for item in ordered:
-        if len(selected) >= maximum or counts.get("chinese_x", 0) >= CAPS["chinese_x"]:
-            break
-        if item.get("aggregate_source") == "chinese_x":
-            add(item)
+    for per_author_limit in (1, CHINESE_X_PER_AUTHOR):
+        for item in ordered:
+            if len(selected) >= maximum or counts.get("chinese_x", 0) >= CAPS["chinese_x"]:
+                break
+            if item.get("aggregate_source") == "chinese_x":
+                add(item, chinese_author_cap=per_author_limit)
     for item in ordered:
         if len(selected) >= maximum:
             break

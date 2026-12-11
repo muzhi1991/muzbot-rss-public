@@ -44,6 +44,14 @@ def tech_body():
                 'NOT FOR REPUBLISHING'))
 
 
+def best_request_body(author="meng shao", guid_matches=True, date_age=1):
+    post_id = (int((NOW - timedelta(hours=1)).timestamp() * 1000) - 1288834974657) << 22
+    common = rss(("中文工程复盘", f"https://www.bestblogs.dev/status/{post_id}?utm_source=rss",
+                  date(date_age), "DO NOT COPY THIS FULL TEXT"))
+    guid = f"RAW_{post_id}" if guid_matches else "RAW_0000"
+    return common.replace(b"</item>", f"<author>{escape(author)}</author><guid>{guid}</guid></item>".encode())
+
+
 class AggregatePreviewTests(unittest.TestCase):
     def test_techmeme_original_not_cluster_or_image(self):
         rows = agg.parse_techmeme(tech_body(), NOW)
@@ -96,7 +104,7 @@ class AggregatePreviewTests(unittest.TestCase):
     def test_required_snapshot_failure_and_optional_failure(self):
         def fetch(url, _):
             return {agg.TECHMEME: tech_body(), agg.VQV: vqv(entry(12345)),
-                    agg.CHINESE_X: b"no feed"}[url]
+                    agg.CHINESE_X: b"no feed", agg.CHINESE_X_BACKUP: b"no feed"}[url]
         with patch.object(agg, "_fetch", side_effect=fetch):
             self.assertEqual(len(agg.collect_aggregates(NOW, include_chinese=True)), 2)
         with patch.object(agg, "_fetch", side_effect=lambda url, _: (
@@ -111,3 +119,33 @@ class AggregatePreviewTests(unittest.TestCase):
             rows = agg.parse_techmeme(tech_body(), NOW)
             apply_heat(rows[0], NOW)
             agg.select_aggregate_items(rows, 30)
+
+    def test_chinese_backup_preserves_digest_and_uses_exact_identity(self):
+        backup = agg.parse_chinese_x_backup(best_request_body(), NOW)
+        self.assertEqual(1, len(backup))
+        self.assertEqual("@shao__meng", backup[0]["author"])
+        self.assertNotIn("utm_source", backup[0]["link"])
+        self.assertNotIn("DO NOT COPY", backup[0]["description"])
+        self.assertFalse(agg.parse_chinese_x_backup(best_request_body(author="someone else"), NOW))
+        self.assertFalse(agg.parse_chinese_x_backup(best_request_body(guid_matches=False), NOW))
+        self.assertFalse(agg.parse_chinese_x_backup(best_request_body(date_age=3), NOW))
+        primary = agg.parse_chinese_x(rss(
+            ("中文原帖", f"https://x.com/shao__meng/status/{backup[0]['trusted_x_id']}", date(1), "")
+        ), NOW)
+        rows = agg.parse_techmeme(tech_body(), NOW) + agg.parse_vqv(vqv(entry(12345)), NOW) + primary + backup
+        for row in rows:
+            apply_heat(row, NOW)
+        selected = agg.select_aggregate_items(rows, 30)
+        self.assertEqual(3, len(selected))
+
+    def test_optional_backup_only_fetched_on_primary_failure(self):
+        bodies = {agg.TECHMEME: tech_body(), agg.VQV: vqv(entry(12345)), agg.CHINESE_X: b"no feed",
+                  agg.CHINESE_X_BACKUP: best_request_body()}
+        with patch.object(agg, "_fetch", side_effect=lambda url, _: bodies[url]) as f:
+            found = agg.collect_aggregates(NOW, include_chinese=True)
+        self.assertEqual(1, sum(row["author"] == "@shao__meng" for row in found))
+        self.assertIn(agg.CHINESE_X_BACKUP, [c.args[0] for c in f.call_args_list])
+        bodies[agg.CHINESE_X] = rss(("中文原帖", "https://x.com/vista8/status/23456", date(), ""))
+        with patch.object(agg, "_fetch", side_effect=lambda url, _: bodies[url]) as f:
+            agg.collect_aggregates(NOW, include_chinese=True)
+        self.assertNotIn(agg.CHINESE_X_BACKUP, [c.args[0] for c in f.call_args_list])
