@@ -32,7 +32,7 @@ def _item_xml(item: dict[str, Any]) -> str:
         f"        <heat_score>{item.get('heat_score', 0)}</heat_score>",
     ]
     src = item.get("source")
-    if src == "x":
+    if src == "x" and not item.get("aggregate_source"):
         lines += [
             f"        <impressions>{int(item.get('impressions') or 0)}</impressions>",
             f"        <likes>{int(item.get('likes') or 0)}</likes>",

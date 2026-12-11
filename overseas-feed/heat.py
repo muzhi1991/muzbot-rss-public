@@ -37,7 +37,11 @@ def heat_reddit(item: dict[str, Any], now: datetime | None = None) -> float:
 
 def apply_heat(item: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     src = item.get("source")
-    if src == "x":
+    if item.get("aggregate_source") in {"techmeme", "vqv", "chinese_x"}:
+        # Editorial source rank + freshness; missing social metrics are not zeros.
+        base = {"techmeme": 11.3, "vqv": 10.55, "chinese_x": 10.3}[item["aggregate_source"]]
+        score = base - 0.05 * (item["source_rank"] - 1) - 0.08 * age_hours(item["pub_dt"], now)
+    elif src == "x":
         score = heat_x(item, now)
     elif src == "news":
         score = heat_news(item, now)

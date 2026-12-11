@@ -21,7 +21,7 @@ jobs:
           docker compose -f docker-compose.rsshub.yml up -d
           curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
       - name: Preview both feeds without publishing
-        run: bash scripts/preview.sh
+        run: bash scripts/preview.sh --aggregate-preview --chinese-preview
       - name: Stop RSSHub
         if: always()
         run: docker compose -f docker-compose.rsshub.yml down
