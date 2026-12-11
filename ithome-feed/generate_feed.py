@@ -103,8 +103,8 @@ def main() -> int:
     max_items = int(limits.get("max_items", 40))
     items = items[:max_items]
 
-    tr = Translator()
     if not args.skip_translate:
+        tr = Translator()
         print("[translate] translating non-Chinese titles/descriptions …")
         for i, it in enumerate(items):
             maybe_translate_item(it, tr)

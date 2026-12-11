@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,22 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(translator.translate(source), source)
         self.assertEqual(translator.fail, 1)
         self.assertEqual(translator.cache, {})
+
+    @patch.dict(os.environ, {"RSS_TRANSLATION_MODEL": "/fixture"})
+    @patch.object(tr, "ArgosEnglishChinese")
+    @patch.object(tr, "_mymemory")
+    @patch.object(tr, "_google_gtx")
+    def test_offline_mode_never_sends_text_to_existing_apis(self, google, memory, engine):
+        engine.return_value.return_value = "可复现的新闻标题"
+        translator = tr.Translator(require_offline=True)
+        self.assertEqual(translator.translate("A reproducible headline"), "可复现的新闻标题")
+        memory.assert_not_called()
+        google.assert_not_called()
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_aggregate_translation_requires_model(self):
+        with self.assertRaises(SystemExit):
+            tr.Translator(require_offline=True)
 
     def test_translation_validation_and_boundaries(self):
         self.assertTrue(tr.valid_translation("Python 3.14 released", "Python 3.14 已发布"))

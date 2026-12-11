@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from translate_offline import ArgosEnglishChinese
 
 CACHE_PATH = Path(__file__).resolve().parent / "data" / "translate_cache.json"
 
@@ -89,9 +92,14 @@ def _google_gtx(text: str, timeout: float = 15.0) -> str | None:
 
 
 class Translator:
-    def __init__(self, min_interval: float = 0.35):
-        self.cache = _load_cache()
-        self.min_interval = min_interval
+    def __init__(self, min_interval: float = 0.35, *, require_offline: bool = False):
+        model = os.environ.get("RSS_TRANSLATION_MODEL")
+        if require_offline and not model:
+            raise SystemExit("The validated aggregate build requires an offline translation model.")
+        self.offline = bool(model)
+        self.backends = (ArgosEnglishChinese(Path(model)),) if model else (_mymemory, _google_gtx)
+        self.cache = {} if self.offline else _load_cache()
+        self.min_interval = 0 if self.offline else min_interval
         self._last = 0.0
         self.ok = 0
         self.fail = 0
@@ -120,7 +128,7 @@ class Translator:
         self.cache.pop(k, None)
 
         result = None
-        for fn in (_mymemory, _google_gtx):
+        for fn in self.backends:
             try:
                 self._throttle()
                 result = fn(text)
@@ -133,7 +141,7 @@ class Translator:
         if result:
             self.cache[k] = result
             self.ok += 1
-            if self.ok % 5 == 0:
+            if not self.offline and self.ok % 5 == 0:
                 _save_cache(self.cache)
             return result
 
@@ -142,4 +150,5 @@ class Translator:
         return text
 
     def flush(self) -> None:
-        _save_cache(self.cache)
+        if not self.offline:
+            _save_cache(self.cache)

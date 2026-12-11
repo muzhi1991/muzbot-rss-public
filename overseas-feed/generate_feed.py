@@ -96,8 +96,8 @@ def main() -> int:
     else:
         items = items[:max_items]
 
-    tr = Translator()
     if not args.skip_translate:
+        tr = Translator(require_offline=args.aggregates)
         print("[translate] translating titles/descriptions to zh-CN …")
         coverage = {field: [0, 0] for field in ("title", "description")}
         samples = {}
