@@ -39,6 +39,15 @@ def mostly_chinese(text: str) -> bool:
     return cjk / max(letters, 1) > 0.3
 
 
+def valid_translation(original: str, result: str | None) -> bool:
+    """Reject unchanged echoes, missing Chinese, and error responses."""
+    return (isinstance(result, str)
+            and result.strip().casefold() != original.strip().casefold()
+            and len(_CJK_RE.findall(result)) >= 2
+            and not any(ord(c) < 32 and c not in "\r\n\t" for c in result)
+            and "mymemory warning" not in result.lower())
+
+
 def _key(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
@@ -106,16 +115,18 @@ class Translator:
             return text
 
         k = _key(text)
-        if k in self.cache:
+        if valid_translation(text, self.cache.get(k)):
             return self.cache[k]
+        self.cache.pop(k, None)
 
         result = None
         for fn in (_mymemory, _google_gtx):
             try:
                 self._throttle()
                 result = fn(text)
-                if result:
+                if valid_translation(text, result):
                     break
+                result = None
             except Exception:
                 continue
 

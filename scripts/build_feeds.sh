@@ -4,20 +4,17 @@ cd "$(dirname "$0")/.."
 out="${1:?Provide an output directory}"
 mode="${2:-}"
 aggregate_mode="${3:-}"
-chinese_mode="${4:-}"
+[[ $# -le 3 ]] || { echo "Unexpected build flags." >&2; exit 1; }
+[[ -z "$mode" || "$mode" == "--skip-translate" ]] || { echo "Unknown translation mode." >&2; exit 1; }
 mkdir -p "$out"
-if [[ "$aggregate_mode" == "--aggregate-preview" ]]; then
-    [[ "$mode" == "--skip-translate" ]] || { echo 'Aggregate mode is confined to no-write preview.' >&2; exit 1; }
-    overseas_args=(--aggregate-preview)
-    if [[ "$chinese_mode" == "--chinese-preview" ]]; then
-        overseas_args+=(--chinese-preview)
-    else
-        [[ -z "$chinese_mode" ]] || { echo 'Unrecognized mode.' >&2; exit 1; }
-    fi
-else
-    [[ -z "$aggregate_mode" && -z "$chinese_mode" ]] || { echo 'Unrecognized mode.' >&2; exit 1; }
+if [[ "$aggregate_mode" == "--aggregates" ]]; then
+    overseas_args=(--aggregates)
+elif [[ -z "$aggregate_mode" ]]; then
     python scripts/fetch_x.py --config overseas-feed/config.yaml --out "$out/x_posts.json"
     overseas_args=(--x-json "$out/x_posts.json")
+else
+    echo "Unknown source mode." >&2
+    exit 1
 fi
 if [[ "$mode" == "--skip-translate" ]]; then
     python overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml" --skip-translate
@@ -34,7 +31,12 @@ else
             return "$rc"
         fi
     }
-    translate_or_fallback overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml"
+    if [[ "$aggregate_mode" == "--aggregates" ]]; then
+        # Don't replace the previous pair with an unverified English-only build.
+        timeout 240s python overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml"
+    else
+        translate_or_fallback overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml"
+    fi
     translate_or_fallback ithome-feed/generate_feed.py --out "$out/ithome.xml"
 fi
 python scripts/push_gist.py --feed overseas --file "$out/overseas.xml" --dry-run
@@ -48,24 +50,26 @@ def entries(name):
     return ET.parse(root / name).findall("./channel/item")
 overseas, ithome = entries("overseas.xml"), entries("ithome.xml")
 if not any(i.findtext("source") == "x" for i in overseas):
-    raise SystemExit("Overseas preview contains no X posts.")
-if sys.argv[2] == "--aggregate-preview":
+    raise SystemExit("Overseas build contains no X posts.")
+if sys.argv[2] == "--aggregates":
     counts = {publisher: sum(i.findtext("publisher") == publisher for i in overseas)
               for publisher in ("Techmeme", "VQV · X")}
     if not (1 <= counts["Techmeme"] <= 10 and 1 <= counts["VQV · X"] <= 6):
-        raise SystemExit("Aggregate preview did not preserve source bounds.")
+        raise SystemExit("Aggregate build did not preserve source bounds.")
     if any(i.find("heat/impressions") is not None or i.find("heat/replies") is not None
            for i in overseas if i.findtext("publisher") == "VQV · X"):
-        raise SystemExit("Aggregate preview reported invented post metrics.")
+        raise SystemExit("Aggregate build reported invented post metrics.")
     chinese = [i for i in overseas if i.findtext("publisher") == "中文 X 精选"]
     from collections import Counter
     authors = Counter(i.findtext("author").lower() for i in chinese)
+    if any(i.find("heat/impressions") is not None or i.find("heat/replies") is not None for i in chinese):
+        raise SystemExit("Chinese aggregate build reported invented post metrics.")
     if len(chinese) > 6 or any(n > 2 for n in authors.values()):
-        raise SystemExit("Chinese aggregate preview exceeded item/author bounds.")
+        raise SystemExit("Chinese aggregate build exceeded item/author bounds.")
     print(f"Verified aggregate representation: {counts}; Chinese X: {len(chinese)}; {dict(authors)}")
 if not any(i.findtext("publisher") == "IT之家·24h热榜" for i in ithome):
-    raise SystemExit("IT Home preview has no 24-hour rankings.")
+    raise SystemExit("IT Home build has no 24-hour rankings.")
 if not any(i.findtext("publisher") == "IT之家" for i in ithome):
-    raise SystemExit("IT Home preview has no regular entries.")
+    raise SystemExit("IT Home build has no regular entries.")
 print(f"RSS checks passed: overseas {len(overseas)} items; IT Home {len(ithome)} items.")
 PY

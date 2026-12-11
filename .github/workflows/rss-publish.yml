@@ -18,7 +18,8 @@ jobs:
   publish:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'schedule' && vars.RSS_PUBLISH_ENABLED == 'true') ||
+      vars.RSS_PUBLISH_ENABLED == 'true' &&
+      (github.event_name == 'schedule' ||
        (github.event_name == 'workflow_dispatch' && inputs.publish_once))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -28,12 +29,14 @@ jobs:
           persist-credentials: false
       - name: Install Python dependencies
         run: python -m pip install -r overseas-feed/requirements.txt
+      - name: Run safety tests
+        run: python -m unittest discover -s tests
       - name: Start RSSHub
         run: |
           docker compose -f docker-compose.rsshub.yml up -d
           curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
       - name: Build and validate both feeds
-        run: bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build"
+        run: bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build" "" --aggregates
       - name: Publish both validated feeds
         env:
           OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
