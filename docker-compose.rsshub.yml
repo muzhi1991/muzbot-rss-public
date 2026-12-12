@@ -1,6 +1,7 @@
 services:
   rsshub:
-    image: diygod/rsshub:latest
+    # Official RSSHub v2026.12.11-8837.gfae3de2 (GHCR multi-platform digest).
+    image: ghcr.io/diygod/rsshub@sha256:70e87461a8428ceaf30b6ca8d1de2d0dba862e61d04fe348f8c1a2a54ffa23e2
     ports:
       - "127.0.0.1:1200:1200"
     environment:

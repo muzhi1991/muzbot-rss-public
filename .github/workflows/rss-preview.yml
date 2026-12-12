@@ -19,9 +19,7 @@ jobs:
       - name: Set up offline translation
         uses: ./.github/actions/setup-translation
       - name: Start RSSHub
-        run: |
-          docker compose -f docker-compose.rsshub.yml up -d
-          curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
+        run: bash scripts/start_rsshub.sh
       - name: Preview both feeds without publishing
         run: bash scripts/preview.sh
       - name: Stop RSSHub

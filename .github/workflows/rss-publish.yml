@@ -8,6 +8,10 @@ on:
         description: Publish the validated pair once
         type: boolean
         default: false
+      fallback_if_due:
+        description: Publish only if the existing pair is stale
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -29,17 +33,28 @@ jobs:
           persist-credentials: false
       - name: Install Python dependencies
         run: python -m pip install -r overseas-feed/requirements.txt
+      - name: Check whether the pair needs an update
+        id: publish-gate
+        env:
+          CHECK_RSS_DUE: ${{ github.event_name == 'schedule' || inputs.fallback_if_due }}
+          OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
+          ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
+          RSS_GIST_TOKEN: ${{ secrets.RSS_GIST_TOKEN }}
+        run: python scripts/publish_guard.py
       - name: Run safety tests
+        if: steps.publish-gate.outputs.due == 'true'
         run: python -m unittest discover -s tests
       - name: Set up offline translation
+        if: steps.publish-gate.outputs.due == 'true'
         uses: ./.github/actions/setup-translation
       - name: Start RSSHub
-        run: |
-          docker compose -f docker-compose.rsshub.yml up -d
-          curl --retry 20 --retry-delay 3 --retry-all-errors --retry-max-time 100 --max-time 5 --fail --silent --output /dev/null http://127.0.0.1:1200/healthz
+        if: steps.publish-gate.outputs.due == 'true'
+        run: bash scripts/start_rsshub.sh
       - name: Build and validate both feeds
+        if: steps.publish-gate.outputs.due == 'true'
         run: bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build" "" --aggregates
       - name: Publish both validated feeds
+        if: steps.publish-gate.outputs.due == 'true'
         env:
           OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
           ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
@@ -54,6 +69,7 @@ jobs:
           PY
           python scripts/push_gist.py --feed overseas --file "${RUNNER_TEMP}/rss-build/overseas.xml"
           python scripts/push_gist.py --feed ithome --file "${RUNNER_TEMP}/rss-build/ithome.xml"
+          python scripts/publish_guard.py --verify "${RUNNER_TEMP}/rss-build"
       - name: Clean up
         if: always()
         run: |
