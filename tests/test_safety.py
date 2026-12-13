@@ -54,6 +54,16 @@ class PublishTests(unittest.TestCase):
             self.assertFalse(send.call_args.kwargs["allow_redirects"])
 
     @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "RSS_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
+    @patch.object(push_gist.requests, "patch")
+    def test_send_does_not_normalize_pair_bytes(self, send):
+        xml = b"<rss>\r\n<channel><item/></channel>\r\n</rss>\n<!-- pair -->\n"
+        self.feed.write_bytes(xml)
+        send.return_value = Mock(status_code=200)
+        self.assertEqual(self.run_cli(), 0)
+        actual = send.call_args.kwargs["json"]["files"]["feed.xml"]["content"]
+        self.assertEqual(actual.encode("utf-8"), xml)
+
+    @patch.dict(os.environ, {"OVERSEAS_GIST_ID": DUMMY_ID, "RSS_GIST_TOKEN": DUMMY_TOKEN}, clear=True)
     @patch.object(push_gist.time, "sleep")
     @patch.object(push_gist.requests, "patch", side_effect=requests.Timeout(DUMMY_ID + DUMMY_TOKEN))
     def test_transport_error_does_not_reach_log(self, send, sleep):

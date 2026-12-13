@@ -20,7 +20,7 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
-        xml = args.file.read_text(encoding="utf-8")
+        xml = args.file.read_bytes().decode("utf-8")
         rss = ET.fromstring(xml)
     except (OSError, UnicodeError, ET.ParseError):
         print("Feed is unreadable or not valid XML.", file=sys.stderr)
