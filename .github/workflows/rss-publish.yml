@@ -1,7 +1,5 @@
 name: Publish RSS
 on:
-  schedule:
-    - cron: '11,41 * * * *'
   workflow_dispatch:
     inputs:
       publish_once:
