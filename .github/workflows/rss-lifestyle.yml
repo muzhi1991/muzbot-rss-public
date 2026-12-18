@@ -1,0 +1,49 @@
+name: Publish Lifestyle RSS
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Write the validated lifestyle files to their isolated Gist
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ["Publish RSS"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: publish-lifestyle-rss
+  cancel-in-progress: false
+jobs:
+  lifestyle:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'workflow_dispatch' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test RSS format and filtering
+        run: python -m unittest discover -s tests -p test_lifestyle_rss.py
+      - name: Build XML without credentials
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ] && [ "${{ inputs.publish }}" != true ]; then
+            python scripts/lifestyle_rss.py "$RUNNER_TEMP/lifestyle" --require-all
+          else
+            python scripts/lifestyle_rss.py "$RUNNER_TEMP/lifestyle"
+          fi
+      - name: Publish and verify only the lifestyle Gist
+        if: (github.event_name == 'workflow_run' || inputs.publish) && vars.RSS_LIFESTYLE_ENABLED == 'true'
+        env:
+          LIFESTYLE_GIST_ID: ${{ secrets.LIFESTYLE_GIST_ID }}
+          OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
+          ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
+          RSS_GIST_TOKEN: ${{ secrets.RSS_GIST_TOKEN }}
+        run: python scripts/publish_lifestyle.py "$RUNNER_TEMP/lifestyle"
