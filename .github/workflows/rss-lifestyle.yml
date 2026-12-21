@@ -30,6 +30,15 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Restore source failure streak
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/lifestyle-state
+          key: lifestyle-smzdm-streak-${{ github.run_id }}
+          restore-keys: |
+            lifestyle-smzdm-streak-
+      - name: Initialize source failure state
+        run: mkdir -p "$RUNNER_TEMP/lifestyle-state"
       - name: Test RSS format and filtering
         run: python -m unittest discover -s tests -p test_lifestyle_rss.py
       - name: Build XML without credentials
@@ -46,4 +55,12 @@ jobs:
           OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
           ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}
           RSS_GIST_TOKEN: ${{ secrets.RSS_GIST_TOKEN }}
+          LIFESTYLE_FAILURE_STREAK_FILE: ${{ runner.temp }}/lifestyle-state/failure.json
+          LIFESTYLE_FAILURE_THRESHOLD: 3
         run: python scripts/publish_lifestyle.py "$RUNNER_TEMP/lifestyle"
+      - name: Save source failure streak
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/lifestyle-state
+          key: lifestyle-smzdm-streak-${{ github.run_id }}
