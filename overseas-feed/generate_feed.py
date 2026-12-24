@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,7 +73,7 @@ def main() -> int:
             items += collect_aggregates(now, include_chinese=True)
         except ValueError as e:
             print(f"[aggregate] {e}", file=sys.stderr)
-            return 1
+            return os.EX_TEMPFAIL
     else:
         items += collect_x(args.x_json, accounts=cfg.get("x_accounts") or [])
 
@@ -92,7 +93,7 @@ def main() -> int:
             items = select_aggregate_items(items, max_items)
         except ValueError as e:
             print(f"[aggregate] {e}", file=sys.stderr)
-            return 1
+            return os.EX_TEMPFAIL
     else:
         items = items[:max_items]
 

@@ -11,6 +11,8 @@ import argparse
 import re
 import sys
 
+import source_health
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "overseas-feed"))
 from rss_writer import write_feed
 
@@ -72,6 +74,10 @@ def accepted_smzdm(title, categories, appliance_channel=False):
         return False
     return appliance_channel or bool(categories & {"电脑数码","家用电器","生活电器","大家电","小家电","数码产品"})
 
+class NoMatches(ValueError):
+    """The source has fresh articles, but none meet the editorial criteria."""
+
+
 def collect(key, url, now):
     raw = fetch(url)
     if re.search(br"<!\s*(?:doctype|entity)", raw, re.I):
@@ -81,6 +87,7 @@ def collect(key, url, now):
         raise ValueError("not RSS")
     name = SOURCES[key][0]
     rows = {}
+    fresh_filtered = False
     for item in root.findall("./channel/item"):
         title = plain(item.findtext("title"))
         link = original_url((item.findtext("link") or "").strip(), key)
@@ -94,6 +101,8 @@ def collect(key, url, now):
         if not title or not link or not now-timedelta(days=14) <= dt <= now+timedelta(minutes=20):
             continue
         if key == "smzdm" and not accepted_smzdm(title, {plain(c.text) for c in item.findall("category")}, "shenghuodianqi" in url):
+            if dt >= now - timedelta(days=4):
+                fresh_filtered = True
             continue
         summary = plain(item.findtext("description"))
         rows.setdefault(link, dict(title=title, link=link, pub_dt=dt,
@@ -102,6 +111,8 @@ def collect(key, url, now):
             heat_score=0))
     items = sorted(rows.values(), key=lambda row: row["pub_dt"], reverse=True)[:10]
     if not items or items[0]["pub_dt"] < now-timedelta(days=4):
+        if fresh_filtered:
+            raise NoMatches()
         raise ValueError("empty or stale")
     return items
 
@@ -114,7 +125,7 @@ def fetch(url):
 
 def generate(key, now):
     name, link, urls = SOURCES[key]
-    last = None
+    errors = []
     for url in urls:
         try:
             rows = collect(key, url, now)
@@ -128,19 +139,23 @@ def generate(key, now):
                     supplemented = True
                 except (OSError,ValueError,ET.ParseError):
                     pass
-            result = write_feed(dict(title=name,link=link,description=name+" · 中文 RSS",language="zh-cn"),rows,now)
-            tree = ET.fromstring(result)
-            assert len(tree.findall("./channel/item")) == len(rows)
-            return key, result, len(rows), "supplemented" if supplemented else ("backup" if url != urls[0] else "primary")
-        except (OSError,ValueError,ET.ParseError) as error:
-            last = type(error).__name__
-    print(f"{key}: unavailable ({last})",file=sys.stderr)
-    return key, None, 0, False
+        except (OSError, ValueError, ET.ParseError) as error:
+            errors.append(type(error))
+            continue
+        result = write_feed(dict(title=name,link=link,description=name+" · 中文 RSS",language="zh-cn"),rows,now)
+        tree = ET.fromstring(result)
+        assert len(tree.findall("./channel/item")) == len(rows)
+        return key, result, len(rows), "supplemented" if supplemented else ("backup" if url != urls[0] else "primary")
+    status = "filtered" if NoMatches in errors else "unavailable"
+    print(f"{key}: {status} ({', '.join(e.__name__ for e in errors)})", file=sys.stderr)
+    return key, None, 0, status
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("output",type=Path)
-    parser.add_argument("--require-all",action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--require-all", action="store_true")
+    mode.add_argument("--state", type=Path, help="Track outages for scheduled publication")
     args=parser.parse_args()
     args.output.mkdir(mode=0o700,parents=True,exist_ok=True)
     if any(args.output.iterdir()):
@@ -152,7 +167,11 @@ def main():
         if xml is not None:
             (args.output / f"{key}.xml").write_text(xml,encoding="utf-8")
             print(f"{key}: {n} items ({backup})")
-    if (args.require_all and any(not row[2] for row in results)) or not any(row[2] for row in results):
+    ready = any(row[2] for row in results)
+    failed = [key for key, _, _, status in results if status == "unavailable"]
+    if args.state:
+        source_health.report(args.state, failed, ready)
+    elif (args.require_all and failed) or not ready:
         sys.exit("One or more required feeds unavailable")
 
 if __name__ == "__main__":

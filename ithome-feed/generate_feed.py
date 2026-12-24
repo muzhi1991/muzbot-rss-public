@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -52,6 +53,7 @@ def main() -> int:
     ap.add_argument("--config", default=str(ROOT / "config.yaml"))
     ap.add_argument("--out", default=str(ROOT / "out" / "feed.xml"))
     ap.add_argument("--skip-translate", action="store_true")
+    ap.add_argument("--require-both", action="store_true")
     args = ap.parse_args()
 
     cfg = load_config(Path(args.config))
@@ -62,6 +64,11 @@ def main() -> int:
         cfg.get("news_feeds") or [],
         per_feed=int(limits.get("news_per_feed", 30)),
     )
+    if args.require_both:
+        missing = {"IT之家·24h热榜", "IT之家"} - {it["publisher"] for it in items}
+        if missing:
+            print(f"IT Home upstream unavailable: {', '.join(sorted(missing))}", file=sys.stderr)
+            return os.EX_TEMPFAIL
     print(f"[filter] skipped politics filter ({len(items)} items)")
 
     # Tag 24h ranking with list order for reddit-like heat (higher than plain news).

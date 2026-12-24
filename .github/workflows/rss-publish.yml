@@ -49,14 +49,38 @@ jobs:
       - name: Start RSSHub
         if: steps.publish-gate.outputs.due == 'true'
         run: bash scripts/start_rsshub.sh
+      - name: Restore source outage times
+        if: steps.publish-gate.outputs.due == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/pair-state
+          key: rss-health-v1-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: rss-health-v1-pair-
       - name: Build and validate both feeds
+        id: build
         if: steps.publish-gate.outputs.due == 'true'
-        run: bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build" "" --aggregates
+        run: |
+          rc=0
+          bash scripts/build_feeds.sh "${RUNNER_TEMP}/rss-build" "" --aggregates || rc=$?
+          python scripts/source_health.py "$RUNNER_TEMP/pair-state/outages.json" "$rc"
+      - name: Save source outage times
+        if: always() && steps.build.outputs.state_changed == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/pair-state
+          key: rss-health-v1-pair-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check for prolonged source outages
+        if: steps.build.outputs.overdue != ''
+        env:
+          OVERDUE: ${{ steps.build.outputs.overdue }}
+        run: |
+          echo "::error::Unavailable for at least 72 hours: $OVERDUE. Previous XML preserved."
+          exit 1
       - name: Seal the matching generation
-        if: steps.publish-gate.outputs.due == 'true'
+        if: steps.build.outputs.ready == 'true'
         run: python scripts/publish_guard.py --seal "${RUNNER_TEMP}/rss-build"
       - name: Publish both validated feeds
-        if: steps.publish-gate.outputs.due == 'true'
+        if: steps.build.outputs.ready == 'true'
         env:
           OVERSEAS_GIST_ID: ${{ secrets.OVERSEAS_GIST_ID }}
           ITHOME_GIST_ID: ${{ secrets.ITHOME_GIST_ID }}

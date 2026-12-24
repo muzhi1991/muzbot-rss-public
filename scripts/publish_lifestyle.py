@@ -20,7 +20,7 @@ def read(url, token=None, payload=None):
     with urlopen(Request(url,headers=h,data=payload,method="PATCH" if payload is not None else "GET"),timeout=20) as r:
         return r.read(4_000_000)
 
-def main(folder, streak_file=None, failure_threshold=3):
+def main(folder):
     gid, a, b = (os.environ.get(k,"").strip().lower()
                  for k in ("LIFESTYLE_GIST_ID","OVERSEAS_GIST_ID","ITHOME_GIST_ID"))
     token = os.environ.get("RSS_GIST_TOKEN","").strip()
@@ -54,22 +54,7 @@ def main(folder, streak_file=None, failure_threshold=3):
                 read(f"https://gist.githubusercontent.com/muzhi1991/{gid}/raw/{quote(n)}?verify={time.time_ns()}").decode() == v
                 for n,v in expected.items())
             if matches:
-                streak = 0
-                if streak_file:
-                    state = {}
-                    try:
-                        state = json.loads(Path(streak_file).read_text(encoding="utf-8"))
-                    except (OSError, ValueError, TypeError):
-                        pass
-                    previous = int(state.get("smzdm_failure_streak", 0) or 0)
-                    streak = previous + 1 if "smzdm.xml" in unavailable else 0
-                    Path(streak_file).parent.mkdir(parents=True, exist_ok=True)
-                    Path(streak_file).write_text(json.dumps({
-                        "smzdm_failure_streak": streak
-                    }), encoding="utf-8")
-                print(f"Verified {len(expected)} subscription files; changed {len(patch)}, retained {len(unavailable)} unavailable.")
-                if unavailable and streak >= failure_threshold:
-                    sys.exit(f"Upstream feeds unavailable for {streak} consecutive runs; previous XML preserved.")
+                print(f"Verified {len(expected)} subscription files; changed {len(patch)}, retained {len(unavailable)} previous files.")
                 return
         except (OSError, KeyError, ValueError):
             pass
@@ -79,8 +64,6 @@ def main(folder, streak_file=None, failure_threshold=3):
 
 if __name__=="__main__":
     try:
-        main(Path(sys.argv[1]),
-             os.environ.get("LIFESTYLE_FAILURE_STREAK_FILE") or None,
-             int(os.environ.get("LIFESTYLE_FAILURE_THRESHOLD", "3")))
+        main(Path(sys.argv[1]))
     except (OSError,KeyError,ValueError,ET.ParseError):
         sys.exit("Lifestyle publish or readback failed; no secrets printed.")

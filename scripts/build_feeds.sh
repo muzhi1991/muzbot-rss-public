@@ -18,7 +18,7 @@ else
 fi
 if [[ "$mode" == "--skip-translate" ]]; then
     python overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml" --skip-translate
-    python ithome-feed/generate_feed.py --out "$out/ithome.xml" --skip-translate
+    python ithome-feed/generate_feed.py --require-both --out "$out/ithome.xml" --skip-translate
 else
     # Keep the original translation by default. Cap delays from the free translation services.
     translate_or_fallback() {
@@ -37,7 +37,7 @@ else
     else
         translate_or_fallback overseas-feed/generate_feed.py "${overseas_args[@]}" --out "$out/overseas.xml"
     fi
-    translate_or_fallback ithome-feed/generate_feed.py --out "$out/ithome.xml"
+    translate_or_fallback ithome-feed/generate_feed.py --require-both --out "$out/ithome.xml"
 fi
 python scripts/push_gist.py --feed overseas --file "$out/overseas.xml" --dry-run
 python scripts/push_gist.py --feed ithome --file "$out/ithome.xml" --dry-run

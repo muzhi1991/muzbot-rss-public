@@ -28,3 +28,11 @@ with CTranslate2 and SentencePiece. The archive is checked against a pinned SHA-
 the model runs on the runner and feed text is not sent to a translation API.
 The original [OPUS-MT model](https://aclanthology.org/2020.eamt-1.61/) is by
 Jörg Tiedemann and Santhosh Thottingal, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+### 发布时的上游故障告警
+
+从首次发现拉取失败开始计时，连续满 72 小时仍不可用才让发布任务失败。成功一次就清除对应记录。计时使用 GitHub Actions 缓存，按实际经过的时间计算。首次部署或缓存被清除后从下一次失败重新计时。
+
+- 生活类订阅分别计时。失败的源保留旧 XML，其他源照常发布。什么值得买有新鲜有效的文章但没有符合筛选条件的内容时，保留旧 XML，不计为故障。
+- 境外和 IT 之家共用一个发布计时器。必要的聚合源、IT 之家热榜或最新资讯暂不可用时，两份 XML 一起保留，直到能重新生成完整的一对。
+- 手动预览即时反馈抓取问题，不修改计时。发布凭据、翻译质量、输出格式、写入和回读校验异常仍立即报错。

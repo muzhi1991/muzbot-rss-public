@@ -32,3 +32,16 @@ class Lifestyle(unittest.TestCase):
         self.assertEqual(rss.original_url("https://example.org/offer","guokr"),"")
         self.assertEqual(rss.original_url("https://mp.weixin.qq.com/s?__biz=abc&mid=1","guokr"),
                          "https://mp.weixin.qq.com/s?__biz=abc&mid=1")
+
+    def test_fresh_but_filtered_is_not_an_outage_even_if_backup_times_out(self):
+        now = datetime(2026, 12, 18, 4, tzinfo=timezone.utc)
+        feed = """<rss><channel><item><title>领券优惠</title>
+            <link>https://post.smzdm.com/p/1</link>
+            <pubDate>Fri, 18 Dec 2026 03:00:00 +0000</pubDate></item></channel></rss>""".encode()
+        with patch.object(rss, "fetch", side_effect=[feed, TimeoutError()]):
+            self.assertEqual(rss.generate("smzdm", now), ("smzdm", None, 0, "filtered"))
+        # A stale snapshot or a malformed response cannot prove recovery.
+        later = datetime(2026, 12, 24, 4, tzinfo=timezone.utc)
+        for raw in (feed, b"invalid", b"<rss><channel/></rss>"):
+            with patch.object(rss, "fetch", side_effect=[raw, TimeoutError()]):
+                self.assertEqual(rss.generate("smzdm", later)[3], "unavailable")
